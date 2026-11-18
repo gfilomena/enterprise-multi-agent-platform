@@ -1,10 +1,10 @@
-"""Explicit graph state. `results` has a reducer so parallel writers (M3) merge safely."""
+"""Explicit graph state. `results` has a reducer so parallel writers merge safely."""
 
 from __future__ import annotations
 
 from typing import Annotated, TypedDict
 
-from emap.domain import AgentResult, Plan, Report
+from emap.domain import AgentResult, Plan, Report, TaskSpec
 
 
 def merge_results(
@@ -19,3 +19,10 @@ class SupervisorState(TypedDict, total=False):
     plan: Plan
     results: Annotated[dict[str, AgentResult], merge_results]
     report: Report
+
+
+class WorkerInput(TypedDict):
+    """Private input of one worker invocation (sent via Send): the task only,
+    never the full state."""
+
+    task: TaskSpec
