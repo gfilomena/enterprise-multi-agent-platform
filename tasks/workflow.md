@@ -4,7 +4,7 @@
 |---|---|
 | DEFINE | ✅ requisiti ricevuti (LangGraph, Python, Pydantic, FastAPI/PostgreSQL poi) |
 | PLAN | ✅ architettura approvata dall'utente |
-| BUILD | 🟡 Milestone 1 (fondamenta) completata — branch feat/m1-foundations |
+| BUILD | 🟡 M1 ✅, M2 ✅ (primo grafo LangGraph) — branch feat/m2-first-graph; M3 prossima |
 | VERIFY | ⏳ |
 | REVIEW | ⏳ |
 | SHIP | ⏳ |
