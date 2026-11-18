@@ -2,8 +2,8 @@
 
 | Fase | Stato |
 |---|---|
-| DEFINE | 🟡 in corso — spec draft in docs/SPEC.md |
-| PLAN | ⏳ |
+| DEFINE | ✅ requisiti ricevuti (LangGraph, Python, Pydantic, FastAPI/PostgreSQL poi) |
+| PLAN | 🟡 architettura proposta in docs/ARCHITECTURE.md — **gate: attesa approvazione utente** |
 | BUILD | ⏳ |
 | VERIFY | ⏳ |
 | REVIEW | ⏳ |
