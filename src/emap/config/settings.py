@@ -1,0 +1,21 @@
+"""Typed, validated configuration. Secrets come from the environment only."""
+
+from __future__ import annotations
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="EMAP_", env_file=".env", extra="ignore")
+
+    # LLM
+    llm_provider: str = "anthropic"
+    llm_model: str = "claude-sonnet-5-5"
+    llm_api_key: SecretStr | None = None
+
+    # Execution limits (hard guardrails enforced by the Supervisor)
+    max_iterations: int = Field(default=3, ge=1, le=10)
+    max_concurrency: int = Field(default=4, ge=1, le=32)
+    task_timeout_s: float = Field(default=120.0, gt=0)
+    token_budget: int = Field(default=200_000, gt=0)

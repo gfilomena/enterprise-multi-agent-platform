@@ -4,3 +4,10 @@ Piattaforma enterprise per orchestrare agenti AI multipli (Claude) con governanc
 
 ## Stato
 🚧 Fase DEFINE — vedi [docs/SPEC.md](docs/SPEC.md).
+
+## Sviluppo
+```bash
+uv sync
+uv run pytest -q && uv run ruff check . && uv run mypy src tests
+```
+Architettura: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
