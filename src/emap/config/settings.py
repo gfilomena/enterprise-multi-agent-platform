@@ -14,6 +14,13 @@ class Settings(BaseSettings):
     llm_model: str = "claude-sonnet-5-5"
     llm_api_key: SecretStr | None = None
 
+    llm_max_attempts: int = Field(default=3, ge=1, le=10)
+    llm_retry_base_delay_s: float = Field(default=0.5, ge=0)
+    llm_retry_max_delay_s: float = Field(default=8.0, ge=0)
+
+    # Persistence: "memory" or "sqlite:///path/to/file.db" (postgres planned)
+    checkpoint_url: str = "memory"
+
     # Execution limits (hard guardrails enforced by the Supervisor)
     max_iterations: int = Field(default=3, ge=1, le=10)
     max_concurrency: int = Field(default=4, ge=1, le=32)

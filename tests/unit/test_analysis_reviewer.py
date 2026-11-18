@@ -35,12 +35,27 @@ async def test_analysis_fails_without_evidence() -> None:
     assert "no evidence" in (result.error or "")
 
 
-async def test_analysis_rejects_hallucinated_citations() -> None:
+def bad_claim() -> AnalysisResult:
+    return AnalysisResult(claims=(Claim(statement="x", evidence_ids=("e999",)),))
+
+
+async def test_analysis_fails_after_repeated_hallucinated_citations() -> None:
     llm = FakeChatModel()
-    llm.enqueue(AnalysisResult(claims=(Claim(statement="x", evidence_ids=("e999",)),)))
+    llm.enqueue(bad_claim())
+    llm.enqueue(bad_claim())
     result = await AnalysisAgent(llm).run(ANALYSIS_TASK, (EVIDENCE,))
     assert result.status is TaskStatus.FAILED
     assert "e999" in (result.error or "")
+
+
+async def test_analysis_recovers_when_retry_with_feedback_fixes_citations() -> None:
+    llm = FakeChatModel()
+    llm.enqueue(bad_claim())
+    llm.enqueue(AnalysisResult(claims=(Claim(statement="x", evidence_ids=("e1",)),)))
+    result = await AnalysisAgent(llm).run(ANALYSIS_TASK, (EVIDENCE,))
+    assert result.status is TaskStatus.SUCCEEDED
+    retry_prompt = llm.calls[1][0][-1].content
+    assert "e999" in retry_prompt and "e1" in retry_prompt  # told what was wrong and what is valid
 
 
 async def test_analysis_prompt_has_feedback_and_fenced_upstream() -> None:

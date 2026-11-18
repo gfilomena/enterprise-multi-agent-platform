@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Mapping
 from typing import Literal
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Send
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 from pydantic import BaseModel
 
 from emap.agents import Worker
 from emap.config import Settings
 from emap.domain import (
     AgentName,
+    AgentResult,
     AnalysisResult,
     Claim,
     Finding,
@@ -20,10 +25,12 @@ from emap.domain import (
     Report,
     ResearchResult,
     ReviewResult,
+    TaskSpec,
     TaskStatus,
     Verdict,
 )
 from emap.llm import ChatModel, Message
+from emap.observability import log_event
 from emap.orchestration.revision import current_tasks, revise
 from emap.orchestration.scheduling import (
     failed_result,
@@ -44,6 +51,9 @@ PLAN_SYSTEM = (
 SUMMARY_SYSTEM = "Write a concise factual summary of the findings. Do not invent facts."
 
 
+logger = logging.getLogger("emap.orchestration")
+
+
 class FinalSummary(BaseModel):
     """Schema the LLM fills in at finalize."""
 
@@ -52,8 +62,13 @@ class FinalSummary(BaseModel):
 
 class SupervisorNodes:
     def __init__(
-        self, llm: ChatModel, workers: Mapping[AgentName, Worker], settings: Settings
+        self,
+        llm: ChatModel,
+        workers: Mapping[AgentName, Worker],
+        settings: Settings,
+        tracer: trace.Tracer | None = None,
     ) -> None:
+        self._tracer = tracer or trace.get_tracer("emap")
         self._llm = llm
         self._workers = workers
         self._settings = settings
@@ -88,25 +103,46 @@ class SupervisorNodes:
 
     # --- workers -----------------------------------------------------------------
 
-    async def worker(self, payload: WorkerInput) -> SupervisorState:
+    async def worker(self, payload: WorkerInput, config: RunnableConfig) -> SupervisorState:
         task = payload["task"]
+        run_id = str(config.get("configurable", {}).get("thread_id", ""))
+        # Telemetry carries ids and metrics only, never goals/prompts/payloads (PII policy).
+        with self._tracer.start_as_current_span("agent.task") as span:
+            span.set_attribute("emap.run_id", run_id)
+            span.set_attribute("emap.task_id", task.id)
+            span.set_attribute("emap.agent", task.agent.value)
+            result = await self._execute(task, payload["upstream"])
+            span.set_attribute("emap.status", result.status.value)
+            span.set_attribute(
+                "emap.tokens", result.usage.input_tokens + result.usage.output_tokens
+            )
+            span.set_attribute("emap.duration_s", result.usage.duration_s)
+            if result.status is TaskStatus.FAILED:
+                span.set_status(Status(StatusCode.ERROR, (result.error or "")[:200]))
+        log_event(
+            logger,
+            "task_finished",
+            run_id=run_id,
+            task_id=task.id,
+            agent=task.agent.value,
+            status=result.status.value,
+            duration_s=round(result.usage.duration_s, 3),
+        )
+        return {"results": {task.id: result}}
+
+    async def _execute(self, task: TaskSpec, upstream: tuple[AgentResult, ...]) -> AgentResult:
         worker = self._workers.get(task.agent)
         if worker is None:
-            return {
-                "results": {
-                    task.id: failed_result(task, f"agent {task.agent.value!r} not implemented yet")
-                }
-            }
+            return failed_result(task, f"agent {task.agent.value!r} not implemented yet")
         async with self._slots:
             try:
-                result = await asyncio.wait_for(
-                    worker.run(task, payload["upstream"]), self._settings.task_timeout_s
+                return await asyncio.wait_for(
+                    worker.run(task, upstream), self._settings.task_timeout_s
                 )
             except TimeoutError:
-                result = failed_result(task, f"timed out after {self._settings.task_timeout_s}s")
+                return failed_result(task, f"timed out after {self._settings.task_timeout_s}s")
             except Exception as exc:  # contract says workers never raise; stay safe anyway
-                result = failed_result(task, f"{type(exc).__name__}: {exc}")
-        return {"results": {task.id: result}}
+                return failed_result(task, f"{type(exc).__name__}: {exc}")
 
     def collect(self, state: SupervisorState) -> SupervisorState:
         """Barrier: runs once per wave, after ALL parallel workers finished.
@@ -126,6 +162,7 @@ class SupervisorNodes:
         revised = revise(state["plan"], results, iteration)
         if revised is None:
             return {}
+        log_event(logger, "revision_started", iteration=iteration + 1)
         return {"plan": revised, "iteration": iteration + 1}
 
     # --- final report ------------------------------------------------------------
@@ -152,15 +189,19 @@ class SupervisorNodes:
         facts = [c.statement for c in claims] or evidence
         if facts:
             body = "\n".join(f"- {f}" for f in sorted(facts))
-            summary = (
-                await self._llm.generate_structured(
-                    [
-                        Message(role="system", content=SUMMARY_SYSTEM),
-                        Message(role="user", content=body),
-                    ],
-                    FinalSummary,
-                )
-            ).summary
+            try:
+                summary = (
+                    await self._llm.generate_structured(
+                        [
+                            Message(role="system", content=SUMMARY_SYSTEM),
+                            Message(role="user", content=body),
+                        ],
+                        FinalSummary,
+                    )
+                ).summary
+            except Exception as exc:  # the findings are already safe: do not lose the run
+                log_event(logger, "summary_failed", error=type(exc).__name__)
+                summary = "Summary unavailable (generation failed); see claims and open issues."
         else:
             summary = "No evidence could be collected."
 

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from emap.agents.context import UNTRUSTED_NOTE, evidence_ids, render_task, render_upstream
 from emap.agents.results import fail, succeed
 from emap.domain import AgentResult, AnalysisResult, TaskSpec
-from emap.llm import ChatModel, Message
+from emap.llm import ChatModel, Message, generate_checked
 
 SYSTEM = (
     "You are an Analysis Agent. Using ONLY the evidence provided, identify patterns and "
@@ -27,7 +27,18 @@ class AnalysisAgent:
             known = evidence_ids(upstream)
             if not known:
                 raise ValueError("no evidence available to analyze")
-            payload = await self._llm.generate_structured(
+
+            def check(result: AnalysisResult) -> str | None:
+                cited = {e for claim in result.claims for e in claim.evidence_ids}
+                if cited - known:
+                    return (
+                        f"claims cite unknown evidence {sorted(cited - known)}; "
+                        f"valid evidence ids are {sorted(known)}"
+                    )
+                return None
+
+            payload = await generate_checked(
+                self._llm,
                 [
                     Message(role="system", content=SYSTEM),
                     Message(
@@ -35,10 +46,8 @@ class AnalysisAgent:
                     ),
                 ],
                 AnalysisResult,
+                check,
             )
-            cited = {e for claim in payload.claims for e in claim.evidence_ids}
-            if cited - known:
-                raise ValueError(f"claims cite unknown evidence: {sorted(cited - known)}")
         except Exception as exc:  # boundary: failures become FAILED results
             return fail(task, exc, started)
         return succeed(task, payload, started)

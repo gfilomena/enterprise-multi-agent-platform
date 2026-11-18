@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from opentelemetry import trace
 
 from emap.agents import Worker
 from emap.agents.analysis import AnalysisAgent
@@ -37,8 +38,9 @@ def build_graph(
     workers: Mapping[AgentName, Worker],
     settings: Settings | None = None,
     checkpointer: BaseCheckpointSaver | None = None,  # type: ignore[type-arg]
+    tracer: trace.Tracer | None = None,
 ) -> CompiledStateGraph:  # type: ignore[type-arg]
-    nodes = SupervisorNodes(llm, workers, settings or Settings(_env_file=None))
+    nodes = SupervisorNodes(llm, workers, settings or Settings(_env_file=None), tracer)
 
     builder = StateGraph(SupervisorState)
     builder.add_node("plan", nodes.plan)
