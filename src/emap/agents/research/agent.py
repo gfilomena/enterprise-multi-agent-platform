@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 
 from emap.agents.research.prompts import build_messages
-from emap.domain import AgentName, AgentResult, ResearchResult, TaskSpec, TaskStatus, Usage
+from emap.agents.results import fail, succeed
+from emap.domain import AgentResult, ResearchResult, TaskSpec
 from emap.llm import ChatModel
 from emap.tools import SearchTool
 
@@ -15,7 +17,7 @@ class ResearchAgent:
         self._llm = llm
         self._search = search
 
-    async def run(self, task: TaskSpec) -> AgentResult:
+    async def run(self, task: TaskSpec, upstream: Sequence[AgentResult] = ()) -> AgentResult:
         started = time.perf_counter()
         try:
             hits = await self._search.search(task.goal)
@@ -23,17 +25,5 @@ class ResearchAgent:
                 build_messages(task, hits), ResearchResult
             )
         except Exception as exc:  # boundary: one failing task must not kill the run
-            return AgentResult(
-                task_id=task.id,
-                agent=AgentName.RESEARCH,
-                status=TaskStatus.FAILED,
-                error=f"{type(exc).__name__}: {exc}",
-                usage=Usage(duration_s=time.perf_counter() - started),
-            )
-        return AgentResult(
-            task_id=task.id,
-            agent=AgentName.RESEARCH,
-            status=TaskStatus.SUCCEEDED,
-            payload=payload,
-            usage=Usage(duration_s=time.perf_counter() - started),
-        )
+            return fail(task, exc, started)
+        return succeed(task, payload, started)

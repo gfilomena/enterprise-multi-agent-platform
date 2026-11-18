@@ -49,7 +49,8 @@ async def test_unimplemented_agent_is_marked_failed() -> None:
     llm = FakeChatModel()
     llm.enqueue(plan_of(TaskSpec(id="an", agent=AgentName.ANALYSIS, goal="g")))
 
-    out = await build_graph(llm, default_workers(llm, FakeSearchTool())).ainvoke({"request": "q"})
+    workers = {AgentName.RESEARCH: default_workers(llm, FakeSearchTool())[AgentName.RESEARCH]}
+    out = await build_graph(llm, workers).ainvoke({"request": "q"})
 
     assert out["report"].failed_tasks == ("an",)
     assert "not implemented" in (out["results"]["an"].error or "")

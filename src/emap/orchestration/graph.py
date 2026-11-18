@@ -13,7 +13,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from emap.agents import Worker
+from emap.agents.analysis import AnalysisAgent
 from emap.agents.research import ResearchAgent
+from emap.agents.reviewer import ReviewerAgent
 from emap.config import Settings
 from emap.domain import AgentName
 from emap.llm import ChatModel
@@ -23,7 +25,11 @@ from emap.tools import SearchTool
 
 
 def default_workers(llm: ChatModel, search: SearchTool) -> dict[AgentName, Worker]:
-    return {AgentName.RESEARCH: ResearchAgent(llm, search)}
+    return {
+        AgentName.RESEARCH: ResearchAgent(llm, search),
+        AgentName.ANALYSIS: AnalysisAgent(llm),
+        AgentName.REVIEWER: ReviewerAgent(llm),
+    }
 
 
 def build_graph(
@@ -38,12 +44,14 @@ def build_graph(
     builder.add_node("plan", nodes.plan)
     builder.add_node("worker", nodes.worker, input_schema=WorkerInput)  # type: ignore[arg-type]
     builder.add_node("collect", nodes.collect)
+    builder.add_node("evaluate", nodes.evaluate)
     builder.add_node("finalize", nodes.finalize)
 
     builder.add_edge(START, "plan")
-    builder.add_conditional_edges("plan", nodes.route, ["worker", "finalize"])
+    builder.add_conditional_edges("plan", nodes.route_to_finalize, ["worker", "finalize"])
     builder.add_edge("worker", "collect")  # fan-in: collect runs once all workers are done
-    builder.add_conditional_edges("collect", nodes.route, ["worker", "finalize"])
+    builder.add_conditional_edges("collect", nodes.route_to_evaluate, ["worker", "evaluate"])
+    builder.add_conditional_edges("evaluate", nodes.route_to_finalize, ["worker", "finalize"])
     builder.add_edge("finalize", END)
 
     return builder.compile(checkpointer=checkpointer)

@@ -17,9 +17,13 @@ SYSTEM = (
 def build_messages(task: TaskSpec, hits: Sequence[SearchHit]) -> list[Message]:
     results = "\n".join(f"[{i}] {h.title} ({h.url}): {h.snippet}" for i, h in enumerate(hits))
     criteria = "\n".join(f"- {c}" for c in task.acceptance_criteria) or "- (none)"
+    feedback = ""
+    if task.feedback:
+        items = "\n".join(f"- {f}" for f in task.feedback)
+        feedback = f"Reviewer feedback to address in this revision:\n{items}\n"
     user = (
         f"Task goal: {task.goal}\n"
-        f"Acceptance criteria:\n{criteria}\n\n"
+        f"Acceptance criteria:\n{criteria}\n{feedback}\n"
         f"<search_results>\n{results}\n</search_results>"
     )
     return [Message(role="system", content=SYSTEM), Message(role="user", content=user)]

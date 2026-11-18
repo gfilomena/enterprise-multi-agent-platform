@@ -50,6 +50,8 @@ class TaskSpec(DomainModel):
     goal: str = Field(min_length=1)
     depends_on: tuple[str, ...] = ()
     acceptance_criteria: tuple[str, ...] = ()
+    feedback: tuple[str, ...] = ()  # reviewer guidance attached when a task is re-run
+    revises: str | None = None  # id of the task this one supersedes (revision loop)
 
 
 class Plan(DomainModel):
@@ -69,6 +71,8 @@ class Plan(DomainModel):
                 raise ValueError(f"task {task.id!r} depends on unknown tasks: {sorted(missing)}")
             if task.id in task.depends_on:
                 raise ValueError(f"task {task.id!r} depends on itself")
+            if task.revises is not None and task.revises not in known:
+                raise ValueError(f"task {task.id!r} revises unknown task {task.revises!r}")
         self._assert_acyclic()
         return self
 
@@ -127,6 +131,14 @@ class ReviewResult(DomainModel):
     verdict: Verdict
     findings: tuple[Finding, ...] = ()
 
+    @model_validator(mode="after")
+    def _approved_has_no_blockers(self) -> ReviewResult:
+        if self.verdict is Verdict.APPROVED and any(
+            f.severity is Severity.BLOCKER for f in self.findings
+        ):
+            raise ValueError("an approved review cannot contain blocker findings")
+        return self
+
 
 Payload = Annotated[ResearchResult | AnalysisResult | ReviewResult, Field(discriminator="kind")]
 
@@ -163,3 +175,5 @@ class Report(DomainModel):
     claims: tuple[Claim, ...] = ()
     open_issues: tuple[Finding, ...] = ()
     failed_tasks: tuple[str, ...] = ()
+    iterations: int = 0  # number of revision rounds performed
+    approved: bool | None = None  # None = no review took place

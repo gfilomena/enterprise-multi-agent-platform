@@ -56,3 +56,22 @@ def settle(
                 merged[task.id] = added[task.id] = result
                 changed = True
     return added
+
+
+def upstream_results(
+    plan: Plan, task: TaskSpec, results: Mapping[str, AgentResult]
+) -> tuple[AgentResult, ...]:
+    """Successful results of every task `task` transitively depends on (plan order)."""
+    by_id = {t.id: t for t in plan.tasks}
+    seen: set[str] = set()
+    stack = list(task.depends_on)
+    while stack:
+        tid = stack.pop()
+        if tid not in seen:
+            seen.add(tid)
+            stack.extend(by_id[tid].depends_on)
+    return tuple(
+        results[t.id]
+        for t in plan.tasks
+        if t.id in seen and t.id in results and results[t.id].status is TaskStatus.SUCCEEDED
+    )

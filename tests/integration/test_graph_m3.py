@@ -1,6 +1,7 @@
 """M3: parallel fan-out, dependency waves, partial failure, timeout, budget."""
 
 import asyncio
+from collections.abc import Sequence
 from typing import Any
 
 from emap.config import Settings
@@ -28,7 +29,7 @@ class StubWorker:
         self.max_in_flight = 0
         self.log: list[tuple[str, str]] = []
 
-    async def run(self, task: TaskSpec) -> AgentResult:
+    async def run(self, task: TaskSpec, upstream: Sequence[AgentResult] = ()) -> AgentResult:
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
         self.log.append(("start", task.id))

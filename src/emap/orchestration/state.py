@@ -18,11 +18,13 @@ class SupervisorState(TypedDict, total=False):
     request: str
     plan: Plan
     results: Annotated[dict[str, AgentResult], merge_results]
+    iteration: int
     report: Report
 
 
 class WorkerInput(TypedDict):
-    """Private input of one worker invocation (sent via Send): the task only,
-    never the full state."""
+    """Private input of one worker invocation (sent via Send): its task and the results
+    of its upstream tasks, never the full state."""
 
     task: TaskSpec
+    upstream: tuple[AgentResult, ...]
