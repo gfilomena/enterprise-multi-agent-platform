@@ -62,10 +62,12 @@ class AnthropicWebSearch:
     def _to_hits(content: Sequence[Any]) -> list[SearchHit]:
         titles: dict[str, str] = {}
         cited: dict[str, list[str]] = defaultdict(list)
+        errors: list[str] = []
         for block in content:
             if block.type == "web_search_tool_result":
                 if not isinstance(block.content, list):  # error object, returned with HTTP 200
-                    raise RuntimeError(f"web search failed: {block.content.error_code}")
+                    errors.append(str(block.content.error_code))
+                    continue
                 for result in block.content:
                     titles.setdefault(result.url, result.title)
             elif block.type == "text":
@@ -73,6 +75,8 @@ class AnthropicWebSearch:
                     if citation.type == "web_search_result_location":
                         cited[citation.url].append(citation.cited_text)
                         titles.setdefault(citation.url, citation.title or citation.url)
+        if errors and not titles:  # a failed search only matters if nothing else came back
+            raise RuntimeError(f"web search failed: {', '.join(sorted(set(errors)))}")
         return [
             SearchHit(title=title, url=url, snippet=" ".join(cited.get(url, [])) or title)
             for url, title in titles.items()

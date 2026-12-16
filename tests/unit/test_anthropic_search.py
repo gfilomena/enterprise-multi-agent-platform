@@ -88,3 +88,11 @@ async def test_error_object_in_a_200_response_raises() -> None:
     )
     with pytest.raises(RuntimeError, match="unavailable"):
         await tool(FakeMessages(response([error]))).search("q")
+
+
+async def test_an_error_among_good_results_is_ignored() -> None:
+    failure = SimpleNamespace(error_code="max_uses_exceeded")
+    error = SimpleNamespace(type="web_search_tool_result", content=failure)
+    good = tool_result(search_result("https://a.test", "A"))
+    hits = await tool(FakeMessages(response([good, error]))).search("q")
+    assert [h.url for h in hits] == ["https://a.test"]
