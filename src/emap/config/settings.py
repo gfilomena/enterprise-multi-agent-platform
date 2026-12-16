@@ -11,9 +11,12 @@ class Settings(BaseSettings):
 
     # LLM
     llm_provider: str = "anthropic"
-    llm_model: str = "claude-sonnet-5-5"
+    llm_model: str = "claude-opus-5-5"
     llm_api_key: SecretStr | None = None
 
+    llm_max_tokens: int = Field(default=16000, ge=256)
+    llm_fallbacks: bool = True  # server-side refusal fallback
+    search_max_uses: int = Field(default=5, ge=1, le=20)
     llm_max_attempts: int = Field(default=3, ge=1, le=10)
     llm_retry_base_delay_s: float = Field(default=0.5, ge=0)
     llm_retry_max_delay_s: float = Field(default=8.0, ge=0)

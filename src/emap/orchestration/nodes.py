@@ -27,9 +27,10 @@ from emap.domain import (
     ReviewResult,
     TaskSpec,
     TaskStatus,
+    Usage,
     Verdict,
 )
-from emap.llm import ChatModel, Message
+from emap.llm import ChatModel, Message, measure
 from emap.observability import log_event
 from emap.orchestration.revision import current_tasks, revise
 from emap.orchestration.scheduling import (
@@ -131,6 +132,23 @@ class SupervisorNodes:
         return {"results": {task.id: result}}
 
     async def _execute(self, task: TaskSpec, upstream: tuple[AgentResult, ...]) -> AgentResult:
+        """Run the worker inside a usage-metering scope and fold the tokens into its result."""
+        with measure() as meter:
+            result = await self._run_worker(task, upstream)
+        if meter.total == 0:
+            return result
+        used = result.usage
+        return result.model_copy(
+            update={
+                "usage": Usage(
+                    input_tokens=used.input_tokens + meter.input_tokens,
+                    output_tokens=used.output_tokens + meter.output_tokens,
+                    duration_s=used.duration_s,
+                )
+            }
+        )
+
+    async def _run_worker(self, task: TaskSpec, upstream: tuple[AgentResult, ...]) -> AgentResult:
         worker = self._workers.get(task.agent)
         if worker is None:
             return failed_result(task, f"agent {task.agent.value!r} not implemented yet")
