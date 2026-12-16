@@ -13,10 +13,12 @@ from emap.config import Settings
 from emap.domain import Report
 from emap.llm import ChatModel, RetryingChatModel, RetryPolicy
 from emap.llm.anthropic_model import AnthropicChatModel
+from emap.llm.demo import DemoChatModel
 from emap.orchestration.graph import build_graph, default_workers
 from emap.persistence import open_checkpointer
 from emap.tools import SearchTool
 from emap.tools.anthropic_search import AnthropicWebSearch
+from emap.tools.demo_search import DemoSearchTool
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,8 @@ def build_run_service(settings: Settings | None = None) -> RunService:
     """Build the production wiring. Credentials resolve from `settings.llm_api_key`, else the
     SDK's own chain (ANTHROPIC_API_KEY, or a profile from `ant auth login`)."""
     settings = settings or Settings()
+    if settings.llm_provider == "demo":
+        return RunService(DemoChatModel(), DemoSearchTool(), settings)
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     client = AsyncAnthropic(api_key=key)
     llm = RetryingChatModel(

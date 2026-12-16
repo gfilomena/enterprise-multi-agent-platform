@@ -12,6 +12,11 @@ uv run pytest -q && uv run ruff check . && uv run mypy src tests
 ```
 Architettura: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
+## Modalità demo (predefinita, costo zero)
+Senza configurazione il sistema usa un modello e una ricerca finti: nessuna chiamata di rete,
+nessun costo, risposte di esempio. Serve per sviluppare e mostrare il flusso completo.
+Per usare il modello vero: `EMAP_LLM_PROVIDER=anthropic`.
+
 ## Esecuzione con Claude
 ```bash
 uv run python -m emap "la tua domanda"        # nuova esecuzione, stampa il report

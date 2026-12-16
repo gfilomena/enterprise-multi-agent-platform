@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,7 +12,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="EMAP_", env_file=".env", extra="ignore")
 
     # LLM
-    llm_provider: str = "anthropic"
+    # "demo" = free canned answers (default, so nothing is billed by accident); "anthropic" = real
+    llm_provider: Literal["demo", "anthropic"] = "demo"
     llm_model: str = "claude-opus-5-5"
     llm_api_key: SecretStr | None = None
 

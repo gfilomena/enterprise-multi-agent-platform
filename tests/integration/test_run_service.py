@@ -68,5 +68,22 @@ async def test_worker_tokens_reach_the_budget_and_stop_later_waves() -> None:
 
 
 def test_build_run_service_wires_the_real_stack_without_calling_the_api() -> None:
-    service = build_run_service(Settings(_env_file=None, llm_api_key="sk-ant-test"))
+    service = build_run_service(
+        Settings(_env_file=None, llm_provider="anthropic", llm_api_key="sk-ant-test")
+    )
     assert isinstance(service, RunService)
+
+
+async def test_demo_provider_runs_the_whole_graph_for_free() -> None:
+    service = build_run_service(Settings(_env_file=None, llm_provider="demo"))
+
+    result = await service.run("What are open-weight models?")
+
+    report = result.report
+    assert report.approved is True and report.failed_tasks == ()
+    assert "DEMO" in report.summary and len(report.claims) == 2  # one claim per research task
+    assert all(c.evidence_ids for c in report.claims)
+
+
+def test_demo_is_the_default_provider_so_nothing_is_billed_by_accident() -> None:
+    assert Settings(_env_file=None).llm_provider == "demo"

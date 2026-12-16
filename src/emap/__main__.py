@@ -9,6 +9,7 @@ import sys
 from collections.abc import Sequence
 
 from emap.application import RunResult, build_run_service
+from emap.config import Settings
 from emap.observability import JsonFormatter
 
 
@@ -44,7 +45,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         logging.getLogger("emap").addHandler(handler)
         logging.getLogger("emap").setLevel(logging.INFO)
 
-    service = build_run_service()
+    settings = Settings()
+    if settings.llm_provider == "demo":
+        print(
+            "[DEMO MODE] canned answers, no API calls, no cost. "
+            "Use EMAP_LLM_PROVIDER=anthropic for the real model.\n",
+            file=sys.stderr,
+        )
+    service = build_run_service(settings)
     if args.resume:
         result = asyncio.run(service.resume(args.resume))
     else:
