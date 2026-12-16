@@ -128,6 +128,8 @@ class SupervisorNodes:
             agent=task.agent.value,
             status=result.status.value,
             duration_s=round(result.usage.duration_s, 3),
+            # Only the exception class name: the message may echo prompts or model output.
+            error_type=(result.error or "").split(":", 1)[0][:60] or None,
         )
         return {"results": {task.id: result}}
 
